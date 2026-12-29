@@ -129,16 +129,19 @@ jobs:
       - name: Verify binary
         shell: docker exec trusty bash -ex {0}
         run: |
-          ldd "$DIST/usr/bin/motion" > linked-libraries.txt
-          cat linked-libraries.txt
+          # ldd is unreliable under QEMU, so read the ELF headers instead
+          readelf -d "$DIST/usr/bin/motion" > dynamic-section.txt
+          grep NEEDED dynamic-section.txt
 
-          if grep -E 'not found|libav|libsw|libmicrohttpd' linked-libraries.txt; then
-            echo "Missing library, or ffmpeg/libmicrohttpd is not linked statically"
+          if grep -E 'NEEDED.*(libav|libsw|libmicrohttpd)' dynamic-section.txt; then
+            echo "ffmpeg or libmicrohttpd is not linked statically"
             exit 1
           fi
 
-          # "motion -h" always exits with status 1, so check its output instead
-          "$DIST/usr/bin/motion" -h | grep "motion Version"
+          # Starting the binary proves that all shared libraries are found.
+          # "motion -h" always exits with status 1, so check its output.
+          "$DIST/usr/bin/motion" -h > motion-help.txt || true
+          grep "motion Version" motion-help.txt
 
       - name: Package
         run: tar -czf motion-trusty-armhf.tar.gz -C "$DIST" .
