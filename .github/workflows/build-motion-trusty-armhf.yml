@@ -26,6 +26,11 @@ jobs:
           mkdir libmicrohttpd
           tar -xzf libmicrohttpd.tar.gz -C libmicrohttpd --strip-components=1
 
+          curl -fsSL --retry 3 -o gettext.tar.xz \
+            https://ftp.gnu.org/gnu/gettext/gettext-0.19.8.1.tar.xz
+          mkdir gettext
+          tar -xJf gettext.tar.xz -C gettext --strip-components=1
+
       - name: Set up QEMU
         uses: docker/setup-qemu-action@v4
         with:
@@ -50,8 +55,25 @@ jobs:
         run: |
           apt-get update
           apt-get install -y \
-            autoconf automake autopoint build-essential gettext git libtool pkg-config \
+            autoconf automake build-essential git libtool pkg-config xz-utils \
             libgnutls28-dev libjpeg-dev libwebp-dev libx264-dev
+
+      # motion needs gettext 0.19 or newer (xgettext, autopoint), Trusty has 0.18
+      - name: Build gettext
+        shell: docker exec trusty bash -ex {0}
+        run: |
+          cd gettext
+          ./configure \
+            --prefix=/usr/local \
+            --enable-static \
+            --disable-shared \
+            --disable-java \
+            --disable-csharp \
+            --disable-openmp \
+            --without-emacs
+          make -j"$(nproc)"
+          make install
+          xgettext --version
 
       - name: Build ffmpeg
         shell: docker exec trusty bash -ex {0}
@@ -87,9 +109,6 @@ jobs:
         shell: docker exec trusty bash -ex {0}
         run: |
           cd motion
-
-          # Trusty ships gettext 0.18, motion asks for 0.19
-          sed -i 's/AM_GNU_GETTEXT_VERSION(\[0.19\])/AM_GNU_GETTEXT_VERSION([0.18])/' configure.ac
           mkdir -p m4
           autoreconf -fiv
 
